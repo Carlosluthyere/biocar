@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BioCar Pro V5</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #0f172a; color: #f8fafc; }
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.1); }
+        .tab-active { color: #38bdf8; background: rgba(56, 189, 248, 0.1); border-radius: 12px; }
+        input, select, textarea { background: rgba(15, 23, 42, 0.9) !important; border: 1px solid #334155 !important; color: white !important; font-size: 14px !important;}
+        .progress-oil { transition: width 1s cubic-bezier(0.4, 0, 0.2, 1); }
+        @keyframes pulse-critical { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.05); opacity: 0.7; } }
+        .critical-alert { animation: pulse-critical 0.8s infinite; color: #ef4444 !important; font-weight: 800; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body class="min-h-screen pb-28">
+
+    <div id="auth-screen" class="fixed inset-0 z-[100] bg-[#0f172a] flex items-center justify-center p-6">
+        <div class="glass w-full max-w-md p-8 rounded-[40px] border-t-4 border-blue-500">
+            <div class="text-center mb-8">
+                <h1 class="text-3xl font-bold text-blue-400">BioCar <span class="text-white font-light">Pro</span></h1>
+                <p id="auth-title" class="text-slate-400 text-sm mt-2">Faça login para continuar.</p>
+            </div>
+            <div class="space-y-4">
+                <div id="field-name" class="hidden">
+                    <label class="text-[10px] text-slate-500 ml-1 uppercase font-bold">Nome Completo</label>
+                    <input type="text" id="auth-name" placeholder="Ex: João Silva" class="w-full p-4 rounded-2xl">
+                </div>
+                <div>
+                    <label class="text-[10px] text-slate-500 ml-1 uppercase font-bold">E-mail</label>
+                    <input type="email" id="auth-email" placeholder="seu@email.com" class="w-full p-4 rounded-2xl">
+                </div>
+                <div>
+                    <label class="text-[10px] text-slate-500 ml-1 uppercase font-bold">Senha</label>
+                    <input type="password" id="auth-password" placeholder="••••••••" class="w-full p-4 rounded-2xl">
+                </div>
+                <button id="btn-auth-main" onclick="handleAuth()" class="w-full bg-blue-600 p-4 rounded-2xl font-bold shadow-lg active:scale-95 transition-transform">Entrar</button>
+                <button onclick="toggleAuthMode()" id="btn-switch-auth" class="w-full text-slate-400 text-[10px] font-black uppercase tracking-widest mt-4">Criar nova conta</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-content" class="hidden">
+        <header class="p-6 space-y-4 sticky top-0 bg-[#0f172a]/80 backdrop-blur-md z-40">
+            <div class="flex justify-between items-center">
+                <h1 class="text-xl font-bold text-blue-400">BioCar <span class="text-white font-light">Status</span></h1>
+                <div class="flex items-center gap-3">
+                    <span id="display-km" class="text-[10px] font-mono bg-blue-900/30 px-3 py-1 rounded-full border border-blue-500/30 text-blue-300 uppercase">KM: 0</span>
+                    <button onclick="handleLogout()" class="text-[10px] bg-red-500/10 text-red-400 px-3 py-1 rounded-full border border-red-500/20 font-bold uppercase">Sair</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div class="glass p-4 rounded-2xl border border-slate-700/50">
+                    <p class="text-[9px] text-slate-400 uppercase font-black tracking-widest mb-1">Consumo Médio</p>
+                    <div class="flex items-baseline gap-1">
+                        <span id="dash-kml" class="text-xl font-bold text-emerald-400">--</span>
+                        <span class="text-[10px] text-slate-500 uppercase">km/l</span>
+                    </div>
+                </div>
+                <div class="glass p-4 rounded-2xl border border-slate-700/50">
+                    <p class="text-[9px] text-slate-400 uppercase font-black tracking-widest mb-1">Gasto no Mês</p>
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-[10px] text-slate-500 uppercase">R$</span>
+                        <span id="dash-month-cost" class="text-xl font-bold text-blue-300">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass p-5 rounded-3xl border border-slate-700/50">
+                <div class="flex justify-between items-start mb-2">
+                    <div>
+                        <p class="text-[10px] text-slate-400 uppercase font-black tracking-widest">Saúde do Óleo</p>
+                        <h2 id="oil-status-text" class="text-lg font-bold">Sem dados</h2>
+                    </div>
+                    <div id="oil-icon-bg" class="p-2 bg-amber-500/10 rounded-lg transition-colors"><i data-lucide="droplet" id="oil-icon" class="text-amber-500"></i></div>
+                </div>
+                <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden mb-2">
+                    <div id="oil-bar" class="progress-oil h-full" style="width: 0%; background: linear-gradient(to right, #ef4444, #f59e0b, #10b981);"></div>
+                </div>
+                <p id="oil-detail" class="text-[10px] text-slate-500 italic text-center">Cadastre uma troca para ativar.</p>
+            </div>
+        </header>
+
+        <main class="px-4">
+            <div id="view-dash" class="view-content space-y-6">
+                <div class="glass p-6 rounded-3xl border-b-4 border-emerald-500">
+                    <h3 class="font-bold mb-5 flex items-center gap-2 text-emerald-400"><i data-lucide="fuel"></i> Novo Abastecimento</h3>
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="text-[10px] text-slate-500 ml-1 uppercase font-bold">Odômetro (KM)</label>
+                                <input type="number" id="f-km" placeholder="Ex: 45010" class="p-3 rounded-xl w-full">
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-slate-500 ml-1 uppercase font-bold">Litros</label>
+                                <input type="number" id="f-litros" step="0.01" placeholder="Ex: 40.5" class="p-3 rounded-xl w-full">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="text-[10px] text-slate-500 ml-1 uppercase font-bold">Combustível</label>
+                                <select id="f-tipo" class="p-3 rounded-xl w-full">
+                                    <option value="Gasolina">Gasolina</option>
+                                    <option value="Etanol">Etanol</option>
+                                    <option value="Diesel">Diesel</option>
+                                    <option value="GNV">GNV</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-[10px] text-slate-500 ml-1 uppercase font-bold">Valor Total (R$)</label>
+                                <input type="number" id="f-valor" step="0.01" placeholder="R$ 200,00" class="p-3 rounded-xl w-full">
+                            </div>
+                        </div>
+                        <button onclick="saveFuel()" class="w-full bg-emerald-600 p-4 rounded-xl font-bold">Registrar Consumo</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-maint" class="view-content hidden">
+                <div class="glass p-6 rounded-3xl border-b-4 border-blue-500">
+                    <h3 class="font-bold mb-5 text-blue-300 flex items-center gap-2"><i data-lucide="wrench"></i> Registro de Oficina</h3>
+                    <div class="space-y-4">
+                        <input type="text" id="m-title" placeholder="Título (ex: Revisão Geral)" class="w-full p-3 rounded-xl">
+                        <div class="grid grid-cols-2 gap-3">
+                            <input type="number" id="m-km" placeholder="KM Realizada" class="w-full p-3 rounded-xl">
+                            <input type="date" id="m-date" class="w-full p-3 rounded-xl">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <select id="m-cat" onchange="toggleOilField()" class="w-full p-3 rounded-xl">
+                                <option value="Mecânica">🔧 Mecânica</option>
+                                <option value="Óleo">🛢️ Troca de Óleo</option>
+                                <option value="Pneus">🛞 Pneus</option>
+                                <option value="Estética">✨ Estética</option>
+                            </select>
+                            <input type="number" id="m-cost" placeholder="Custo Total R$" class="w-full p-3 rounded-xl">
+                        </div>
+                        <div id="oil-next-field" class="hidden bg-blue-500/5 p-4 rounded-2xl border border-blue-500/20">
+                            <label class="text-xs text-blue-400 font-bold">Próxima Troca de Óleo (KM)</label>
+                            <input type="number" id="m-km-next" placeholder="Ex: 60000" class="w-full p-3 rounded-xl mt-2">
+                        </div>
+                        <textarea id="m-parts" placeholder="DNA das Peças (Marcas, Filtros, Viscosidade)" class="w-full p-3 rounded-xl h-20"></textarea>
+                        <button onclick="saveMaint()" class="w-full bg-blue-600 p-4 rounded-xl font-bold">Salvar no Histórico</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="view-history" class="view-content hidden space-y-4">
+                <div class="flex justify-between items-center px-2">
+                    <h3 class="font-bold text-lg">Histórico</h3>
+                    <button onclick="clearAllData()" class="text-[10px] text-red-400 uppercase font-black">Limpar Tudo</button>
+                </div>
+                <div id="history-list" class="space-y-3 pb-10"></div>
+            </div>
+        </main>
+
+        <nav class="fixed bottom-6 left-1/2 -translate-x-1/2 w-[92%] glass rounded-3xl p-2 flex justify-around border border-slate-700/50 z-50">
+            <button onclick="tab('view-dash', this)" class="tab-active p-4 flex flex-col items-center gap-1">
+                <i data-lucide="fuel" size="20"></i><span class="text-[9px] font-black uppercase">Posto</span>
+            </button>
+            <button onclick="tab('view-maint', this)" class="p-4 flex flex-col items-center gap-1 text-slate-500">
+                <i data-lucide="wrench" size="20"></i><span class="text-[9px] font-black uppercase">Oficina</span>
+            </button>
+            <button onclick="tab('view-history', this)" class="p-4 flex flex-col items-center gap-1 text-slate-500">
+                <i data-lucide="scroll-text" size="20"></i><span class="text-[9px] font-black uppercase">Histórico</span>
+            </button>
+        </nav>
+    </div>
+
+    <script>
+        const SUPABASE_URL = "https://esirfhimaanllzynhsiz.supabase.co";
+        const SUPABASE_KEY = "sb_publishable_b1H-0dXQrK1S9eeFFO5Ryg_mGn1F-75";
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let currentUser = null;
+        let isLoginMode = true;
+        let fuels = [];
+        let logs = [];
+
+        async function handleAuth() {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const name = document.getElementById('auth-name').value;
+            try {
+                if (isLoginMode) {
+                    const { data, error } = await _supabase.auth.signInWithPassword({ email, password });
+                    if (error) throw error;
+                    currentUser = data.user;
+                } else {
+                    const { data, error } = await _supabase.auth.signUp({ email, password, options: { data: { full_name: name } } });
+                    if (error) throw error;
+                    alert("Cadastro realizado! Verifique seu e-mail.");
+                    return;
+                }
+                document.getElementById('auth-screen').classList.add('hidden');
+                document.getElementById('app-content').classList.remove('hidden');
+                loadData();
+            } catch (e) { alert(e.message); }
+        }
+
+        function toggleAuthMode() {
+            isLoginMode = !isLoginMode;
+            document.getElementById('field-name').classList.toggle('hidden', isLoginMode);
+            document.getElementById('auth-title').innerText = isLoginMode ? "Faça login para continuar." : "Crie sua conta agora.";
+            document.getElementById('btn-auth-main').innerText = isLoginMode ? "Entrar" : "Cadastrar";
+            document.getElementById('btn-switch-auth').innerText = isLoginMode ? "Criar nova conta" : "Já tenho conta. Entrar";
+        }
+
+        async function handleLogout() {
+            await _supabase.auth.signOut();
+            location.reload();
+        }
+
+        async function loadData() {
+            if(!currentUser) return;
+            const f_res = await _supabase.from('fuels').select('*').eq('user_id', currentUser.id);
+            const m_res = await _supabase.from('maintenances').select('*').eq('user_id', currentUser.id);
+            fuels = f_res.data || [];
+            logs = m_res.data || [];
+            updateDash();
+            if(!document.getElementById('view-history').classList.contains('hidden')) renderHistory();
+        }
+
+        async function saveFuel() {
+            const km = parseFloat(document.getElementById('f-km').value);
+            const litros = parseFloat(document.getElementById('f-litros').value);
+            const valor = parseFloat(document.getElementById('f-valor').value);
+            if(!km || !litros || !valor) return alert("Preencha todos os campos!");
+            await _supabase.from('fuels').insert([{ user_id: currentUser.id, km, litros, valor, tipo: document.getElementById('f-tipo').value }]);
+            resetInputs('#view-dash'); loadData();
+        }
+
+        async function saveMaint() {
+            const title = document.getElementById('m-title').value;
+            const km = parseFloat(document.getElementById('m-km').value);
+            const cat = document.getElementById('m-cat').value;
+            if(!title || !km) return alert("Preencha Título e KM!");
+            await _supabase.from('maintenances').insert([{
+                user_id: currentUser.id, title, km, cat,
+                date: document.getElementById('m-date').value || new Date().toISOString(),
+                next_km: cat === 'Óleo' ? parseFloat(document.getElementById('m-km-next').value) : null,
+                cost: parseFloat(document.getElementById('m-cost').value || 0),
+                parts: document.getElementById('m-parts').value
+            }]);
+            resetInputs('#view-maint'); loadData();
+        }
+
+        async function removeItem(id, type) {
+            if(!confirm("Deseja remover este item?")) return;
+            const table = type === 'fuel' ? 'fuels' : 'maintenances';
+            const { error } = await _supabase.from(table).delete().eq('id', id);
+            if (error) {
+                alert("Erro ao excluir: " + error.message);
+            } else {
+                loadData();
+            }
+        }
+
+        function updateDash() {
+            const allKms = [...logs.map(l => l.km), ...fuels.map(f => f.km), 0];
+            const currentKm = Math.max(...allKms);
+            document.getElementById('display-km').innerText = `KM ATUAL: ${currentKm.toLocaleString()}`;
+
+            const oilChanges = logs.filter(l => l.cat === 'Óleo' && l.next_km).sort((a,b) => b.km - a.km);
+            const oilText = document.getElementById('oil-status-text');
+            const oilBar = document.getElementById('oil-bar');
+            if(oilChanges.length > 0) {
+                const last = oilChanges[0];
+                const total = last.next_km - last.km;
+                const done = currentKm - last.km;
+                let perc = Math.max(0, 100 - (done / total * 100));
+                
+                if(currentKm >= last.next_km) {
+                    oilBar.style.width = '100%'; oilBar.style.background = '#ef4444';
+                    oilText.innerText = "TROCA URGENTE!"; oilText.className = "text-lg font-bold critical-alert";
+                } else {
+                    oilBar.style.width = perc + '%'; oilBar.style.background = 'linear-gradient(to right, #ef4444, #f59e0b, #10b981)';
+                    oilText.innerText = `${perc.toFixed(0)}% Saudável`; oilText.className = "text-lg font-bold";
+                }
+                document.getElementById('oil-detail').innerText = `Próxima: ${last.next_km.toLocaleString()} KM`;
+            } else {
+                oilBar.style.width = '0%';
+                oilText.innerText = "Sem dados";
+                document.getElementById('oil-detail').innerText = "Cadastre uma troca para ativar.";
+            }
+
+            const month = new Date().getMonth();
+            const monthCost = fuels.filter(f => new Date(f.created_at).getMonth() === month).reduce((acc, f) => acc + f.valor, 0);
+            document.getElementById('dash-month-cost').innerText = monthCost.toLocaleString('pt-BR');
+            
+            if(fuels.length > 1) {
+                const sorted = [...fuels].sort((a,b) => b.km - a.km);
+                const res = (sorted[0].km - sorted[1].km) / sorted[0].litros;
+                document.getElementById('dash-kml').innerText = isFinite(res) ? res.toFixed(1) : "--";
+            } else {
+                document.getElementById('dash-kml').innerText = "--";
+            }
+        }
+
+        function renderHistory() {
+            const container = document.getElementById('history-list');
+            container.innerHTML = '';
+            const all = [...fuels.map(f => ({...f, type: 'fuel', display_title: `Posto: ${f.tipo}`, cost: f.valor})), ...logs.map(l => ({...l, type: 'maint', display_title: l.title}))].sort((a,b) => new Date(b.created_at || b.date) - new Date(a.created_at || a.date));
+            
+            all.forEach(item => {
+                const date = new Date(item.date || item.created_at).toLocaleDateString('pt-BR');
+                // IMPORTANTE: id entre aspas simples para o UUID funcionar
+                container.innerHTML += `
+                    <div class="glass p-4 rounded-2xl border-l-4 ${item.type === 'fuel' ? 'border-emerald-500' : 'border-blue-500'}">
+                        <div class="flex justify-between items-start">
+                            <div class="flex-1">
+                                <p class="text-[9px] text-slate-500 uppercase font-bold">${date} • ${item.km} KM • ${item.type === 'fuel' ? item.tipo : item.cat}</p>
+                                <h4 class="font-bold text-sm text-slate-100">${item.display_title}</h4>
+                                ${item.parts ? `<p class="text-[9px] text-slate-400 italic mt-1 bg-black/20 p-2 rounded-lg">${item.parts}</p>` : ''}
+                            </div>
+                            <div class="flex flex-col items-end gap-3 ml-2">
+                                <button onclick="removeItem('${item.id}', '${item.type}')" class="text-red-500/50 hover:text-red-500 transition-colors p-1">
+                                    <i data-lucide="trash-2" size="16"></i>
+                                </button>
+                                <p class="font-bold text-blue-300 text-sm whitespace-nowrap">R$ ${item.cost.toFixed(2)}</p>
+                            </div>
+                        </div>
+                    </div>`;
+            });
+            lucide.createIcons();
+        }
+
+        function tab(view, el) {
+            document.querySelectorAll('.view-content').forEach(v => v.classList.add('hidden'));
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('tab-active', 'text-slate-500'));
+            document.getElementById(view).classList.remove('hidden');
+            el.classList.add('tab-active');
+            if(view === 'view-history') renderHistory();
+        }
+
+        function toggleOilField() { document.getElementById('oil-next-field').classList.toggle('hidden', document.getElementById('m-cat').value !== 'Óleo'); }
+        function resetInputs(parent) { document.querySelectorAll(`${parent} input, ${parent} textarea`).forEach(i => i.value = ''); toggleOilField(); }
+        async function clearAllData() { if(confirm("Apagar todos os seus dados da nuvem?")) { await _supabase.from('fuels').delete().eq('user_id', currentUser.id); await _supabase.from('maintenances').delete().eq('user_id', currentUser.id); loadData(); } }
+        
+        // Inicializar ícones na carga da página
+        lucide.createIcons();
+    </script>
+</body>
+</html>
